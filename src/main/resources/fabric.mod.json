@@ -3,17 +3,24 @@
   "id": "immortalsnail",
   "version": "${version}",
   "name": "Immortal Snail",
-  "description": "Early beta preview for the Immortal Snail client-side mod.",
-  "authors": ["KebabDev"],
+  "description": "A slow, immortal snail relentlessly follows players. One touch is fatal.",
+  "authors": [
+    "KebabDev"
+  ],
   "license": "MIT",
   "icon": "assets/immortalsnail/icon.png",
-  "environment": "client",
   "entrypoints": {
-    "client": ["com.kebab.immortalsnail.ImmortalSnailClient"]
+    "main": [
+      "com.kebab.immortalsnail.ImmortalSnail"
+    ],
+    "client": [
+      "com.kebab.immortalsnail.client.ImmortalSnailClient"
+    ]
   },
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "26.3",
-    "java": ">=25"
+    "java": ">=25",
+    "fabric-api": "*"
   }
 }
