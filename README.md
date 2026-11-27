@@ -1,6 +1,6 @@
-# Immortal Snail — 0.0.1 Beta
+# Immortal Snail — 0.0.2 Beta
 
-A slow, immortal snail relentlessly follows the first player in a world. If it touches you, it kills you — even in creative mode. The snail itself cannot be damaged.
+A slow, immortal snail relentlessly follows players. Choose one shared snail or give every player their own. If it touches you, it kills you — even in creative mode. The snail itself cannot be damaged.
 
 ## Requirements
 
@@ -9,7 +9,23 @@ A slow, immortal snail relentlessly follows the first player in a world. If it t
 - Fabric API
 - Install the mod on both the client and server. The server handles pursuit and fatal contact so the kill is authoritative.
 
-The snail spawns behind a player when the world has no loaded Immortal Snail. It follows the nearest player with pathfinding. The Blockbench source model, texture, and project icon are included.
+In `global` mode one snail follows the nearest player. In `per_player` mode every player gets a persistent, individually tracking snail. The mode is saved in `config/immortalsnail.properties` on the server and can also be changed with `/is mode global` or `/is mode per_player`.
+
+The snail spawns behind its target and follows with pathfinding. Its Blockbench source model, texture, and project icon are included.
+
+## Commands
+
+These commands require operator permissions. Use `/immortalsnail`, its short alias `/immortsnail`, or `/is`:
+
+| Command | Effect |
+| --- | --- |
+| `locate` | Shows the coordinates and dimension of a loaded snail. |
+| `stop` | Pauses all loaded snails; they cannot move or kill players. |
+| `continue` | Resumes all loaded snails. |
+| `kill` | Removes all loaded snails. |
+| `add` | Spawns a new snail near you (or at the command source position from console). |
+
+For example: `/is locate` or `/is add`.
 
 ## Build
 

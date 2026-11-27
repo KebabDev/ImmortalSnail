@@ -1,0 +1,5 @@
+{
+  "entity.immortalsnail.immortal_snail": "Immortal Snail",
+  "death.attack.immortalsnail": "%1$s was caught by the Immortal Snail",
+  "death.attack.immortalsnail.player": "%1$s was caught by the Immortal Snail while trying to escape %2$s"
+}
