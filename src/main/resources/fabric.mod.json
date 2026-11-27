@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "immortalsnail",
+  "version": "${version}",
+  "name": "Immortal Snail",
+  "description": "Early beta preview for the Immortal Snail client-side mod.",
+  "authors": ["KebabDev"],
+  "license": "MIT",
+  "icon": "assets/immortalsnail/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.kebab.immortalsnail.ImmortalSnailClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.3",
+    "java": ">=25"
+  }
+}
