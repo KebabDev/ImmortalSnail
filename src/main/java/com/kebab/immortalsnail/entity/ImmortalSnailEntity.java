@@ -36,6 +36,7 @@ public final class ImmortalSnailEntity extends Mob {
     private Player target;
     private boolean paused;
     private UUID owner;
+    private int surfaceTransitionCooldown;
 
     public ImmortalSnailEntity(EntityType<? extends ImmortalSnailEntity> type, Level level) {
         super(type, level);
@@ -67,6 +68,7 @@ public final class ImmortalSnailEntity extends Mob {
         if (this.level().isClientSide()) return;
 
         ServerLevel level = (ServerLevel) this.level();
+        if (surfaceTransitionCooldown > 0) surfaceTransitionCooldown--;
         updateTarget();
         Vec3 velocity = this.getDeltaMovement();
         this.setDeltaMovement(0.0, this.isNoGravity() ? 0.0 : velocity.y, 0.0);
@@ -105,11 +107,12 @@ public final class ImmortalSnailEntity extends Mob {
     private void crawlTowardTarget(ServerLevel level) {
         Direction normal = getSurfaceNormal();
         if (!isSupported(level, normal)) {
-            SurfaceContact nearby = findNearbySurface(level, normal);
-            if (nearby != null) {
-                setSurfaceNormal(nearby.normal());
-                snapToSurface(level, nearby.normal(), nearby.support());
-                normal = nearby.normal();
+            BlockPos adjacentTop = isWallNormal(normal) && surfaceTransitionCooldown == 0
+                    ? findTopOrBottomSurface(level, normal) : null;
+            if (adjacentTop != null) {
+                setSurfaceNormal(Direction.UP);
+                snapToSurface(level, Direction.UP, adjacentTop);
+                normal = Direction.UP;
             } else {
                 this.setNoGravity(false);
                 Vec3 horizontal = target.position().subtract(centerPosition()).multiply(1.0, 0.0, 1.0);
@@ -134,17 +137,21 @@ public final class ImmortalSnailEntity extends Mob {
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             if (hit.getType() == BlockHitResult.Type.BLOCK
                     && !level.getBlockState(hit.getBlockPos()).getCollisionShape(level, hit.getBlockPos()).isEmpty()) {
-                setSurfaceNormal(hit.getDirection());
-                snapToSurface(level, hit.getDirection(), hit.getBlockPos());
+                Direction hitNormal = hit.getDirection();
+                if (hitNormal != getSurfaceNormal() && surfaceTransitionCooldown == 0) {
+                    setSurfaceNormal(hitNormal);
+                    snapToSurface(level, hitNormal, hit.getBlockPos());
+                }
             }
         }
 
         if (!isSupported(level, getSurfaceNormal())) {
             Direction oldNormal = getSurfaceNormal();
-            SurfaceContact nearby = findNearbySurface(level, oldNormal);
-            if (nearby != null) {
-                setSurfaceNormal(nearby.normal());
-                snapToSurface(level, nearby.normal(), nearby.support());
+            BlockPos adjacentTop = isWallNormal(oldNormal) && surfaceTransitionCooldown == 0
+                    ? findTopOrBottomSurface(level, oldNormal) : null;
+            if (adjacentTop != null) {
+                setSurfaceNormal(Direction.UP);
+                snapToSurface(level, Direction.UP, adjacentTop);
             }
         }
         boolean supported = isSupported(level, getSurfaceNormal());
@@ -172,23 +179,15 @@ public final class ImmortalSnailEntity extends Mob {
         return !level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty();
     }
 
-    private SurfaceContact findNearbySurface(ServerLevel level, Direction current) {
+    private BlockPos findTopOrBottomSurface(ServerLevel level, Direction wallNormal) {
         Vec3 center = centerPosition();
-        Vec3 targetDirection = target == null ? Vec3.ZERO : target.position().subtract(center).normalize();
-        SurfaceContact best = null;
-        double bestScore = -Double.MAX_VALUE;
-        for (Direction candidate : Direction.values()) {
-            if (candidate == current) continue;
-            Vec3 supportPoint = center.subtract(normalVec(candidate).scale(0.55)).subtract(normalVec(current).scale(0.55));
-            BlockPos supportPos = BlockPos.containing(supportPoint);
-            if (level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty()) continue;
-            double score = normalVec(candidate).dot(normalVec(current)) * 2.0 + normalVec(candidate).dot(targetDirection);
-            if (score > bestScore) {
-                best = new SurfaceContact(candidate, supportPos);
-                bestScore = score;
-            }
-        }
-        return best;
+        Vec3 supportPoint = center.subtract(normalVec(wallNormal).scale(0.55)).subtract(new Vec3(0.0, 0.55, 0.0));
+        BlockPos supportPos = BlockPos.containing(supportPoint);
+        return level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty() ? null : supportPos;
+    }
+
+    private static boolean isWallNormal(Direction normal) {
+        return normal.getAxis().isHorizontal();
     }
 
     private void snapToSurface(ServerLevel level, Direction normal, BlockPos support) {
@@ -206,13 +205,12 @@ public final class ImmortalSnailEntity extends Mob {
         return new Vec3(direction.getStepX(), direction.getStepY(), direction.getStepZ());
     }
 
-    private record SurfaceContact(Direction normal, BlockPos support) { }
-
     public Direction getSurfaceNormal() {
         return this.entityData.get(SURFACE_NORMAL);
     }
 
     private void setSurfaceNormal(Direction normal) {
+        if (this.entityData.get(SURFACE_NORMAL) != normal) surfaceTransitionCooldown = 5;
         this.entityData.set(SURFACE_NORMAL, normal);
     }
 
