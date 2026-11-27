@@ -44,6 +44,6 @@ public final class SnailRenderer extends MobRenderer<ImmortalSnailEntity, SnailR
         Quaternionf surfaceRotation = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), normal);
         poseStack.mulPose(new Matrix4f().rotation(surfaceRotation));
         // The model's feelers point along local -X; align that with Minecraft's forward axis.
-        poseStack.mulPose(new Matrix4f().rotationY((float) -Math.PI / 2.0F));
+        poseStack.mulPose(new Matrix4f().rotationY((float) Math.PI / 2.0F));
     }
 }

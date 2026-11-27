@@ -105,11 +105,11 @@ public final class ImmortalSnailEntity extends Mob {
     private void crawlTowardTarget(ServerLevel level) {
         Direction normal = getSurfaceNormal();
         if (!isSupported(level, normal)) {
-            Direction nearby = findNearbySurface(level, normal);
+            SurfaceContact nearby = findNearbySurface(level, normal);
             if (nearby != null) {
-                setSurfaceNormal(nearby);
-                snapToSurface(level, nearby);
-                normal = nearby;
+                setSurfaceNormal(nearby.normal());
+                snapToSurface(level, nearby.normal(), nearby.support());
+                normal = nearby.normal();
             } else {
                 this.setNoGravity(false);
                 Vec3 horizontal = target.position().subtract(centerPosition()).multiply(1.0, 0.0, 1.0);
@@ -140,16 +140,22 @@ public final class ImmortalSnailEntity extends Mob {
         }
 
         if (!isSupported(level, getSurfaceNormal())) {
-            Direction nearby = findNearbySurface(level, getSurfaceNormal());
+            Direction oldNormal = getSurfaceNormal();
+            SurfaceContact nearby = findNearbySurface(level, oldNormal);
             if (nearby != null) {
-                setSurfaceNormal(nearby);
-                snapToSurface(level, nearby);
+                setSurfaceNormal(nearby.normal());
+                snapToSurface(level, nearby.normal(), nearby.support());
             }
         }
         boolean supported = isSupported(level, getSurfaceNormal());
         this.setNoGravity(supported);
         if (supported) this.setDeltaMovement(Vec3.ZERO);
-        this.setYRot((float) Math.toDegrees(Math.atan2(-tangent.x, tangent.z)));
+        Vec3 facing = target.position().subtract(centerPosition());
+        Vec3 finalNormal = normalVec(getSurfaceNormal());
+        facing = facing.subtract(finalNormal.scale(facing.dot(finalNormal)));
+        if (facing.horizontalDistanceSqr() > 1.0e-5) {
+            this.setYRot((float) Math.toDegrees(Math.atan2(-facing.x, facing.z)));
+        }
         this.setYBodyRot(this.getYRot());
     }
 
@@ -166,29 +172,23 @@ public final class ImmortalSnailEntity extends Mob {
         return !level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty();
     }
 
-    private Direction findNearbySurface(ServerLevel level, Direction current) {
+    private SurfaceContact findNearbySurface(ServerLevel level, Direction current) {
         Vec3 center = centerPosition();
         Vec3 targetDirection = target == null ? Vec3.ZERO : target.position().subtract(center).normalize();
-        Direction best = null;
+        SurfaceContact best = null;
         double bestScore = -Double.MAX_VALUE;
         for (Direction candidate : Direction.values()) {
             if (candidate == current) continue;
-            Vec3 supportPoint = center.subtract(normalVec(candidate).scale(0.55));
+            Vec3 supportPoint = center.subtract(normalVec(candidate).scale(0.55)).subtract(normalVec(current).scale(0.55));
             BlockPos supportPos = BlockPos.containing(supportPoint);
             if (level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty()) continue;
             double score = normalVec(candidate).dot(normalVec(current)) * 2.0 + normalVec(candidate).dot(targetDirection);
             if (score > bestScore) {
-                best = candidate;
+                best = new SurfaceContact(candidate, supportPos);
                 bestScore = score;
             }
         }
         return best;
-    }
-
-    private void snapToSurface(ServerLevel level, Direction normal) {
-        Vec3 center = centerPosition();
-        BlockPos support = BlockPos.containing(center.subtract(normalVec(normal).scale(0.55)));
-        snapToSurface(level, normal, support);
     }
 
     private void snapToSurface(ServerLevel level, Direction normal, BlockPos support) {
@@ -205,6 +205,8 @@ public final class ImmortalSnailEntity extends Mob {
     private static Vec3 normalVec(Direction direction) {
         return new Vec3(direction.getStepX(), direction.getStepY(), direction.getStepZ());
     }
+
+    private record SurfaceContact(Direction normal, BlockPos support) { }
 
     public Direction getSurfaceNormal() {
         return this.entityData.get(SURFACE_NORMAL);
