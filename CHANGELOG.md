@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.3 Beta
+
+- Fixed player pursuit and made the snail move faster.
+- Replaced water floating behavior with amphibious pathfinding and swimming controls.
+- Corrected the model's forward direction again.
+- Keep each personal snail loaded while its player is offline, then move it halfway closer on rejoin.
+
 ## 0.0.1 Beta
 
 - Added the Immortal Snail entity and its Blockbench-inspired model.

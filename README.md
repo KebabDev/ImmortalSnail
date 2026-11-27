@@ -1,4 +1,4 @@
-# Immortal Snail — 0.0.2 Beta
+# Immortal Snail — 0.0.3 Beta
 
 A slow, immortal snail relentlessly follows players. Choose one shared snail or give every player their own. If it touches you, it kills you — even in creative mode. The snail itself cannot be damaged.
 
@@ -9,7 +9,7 @@ A slow, immortal snail relentlessly follows players. Choose one shared snail or 
 - Fabric API
 - Install the mod on both the client and server. The server handles pursuit and fatal contact so the kill is authoritative.
 
-In `global` mode one snail follows the nearest player. In `per_player` mode every player gets a persistent, individually tracking snail. The mode is saved in `config/immortalsnail.properties` on the server and can also be changed with `/is mode global` or `/is mode per_player`.
+In `global` mode one snail follows the nearest player. In `per_player` mode every player gets a persistent, individually tracking snail. A personal snail stays loaded while its player is offline and moves halfway closer to the player on rejoin. The mode is saved in `config/immortalsnail.properties` on the server and can also be changed with `/is mode global` or `/is mode per_player`.
 
 The snail spawns behind its target and follows with pathfinding. Its Blockbench source model, texture, and project icon are included.
 

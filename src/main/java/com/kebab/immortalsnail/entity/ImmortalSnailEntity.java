@@ -10,8 +10,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
+import net.minecraft.world.entity.ai.navigation.AmphibiousPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -28,27 +30,44 @@ public final class ImmortalSnailEntity extends Mob {
     private Player target;
     private boolean paused;
     private UUID owner;
+    private MoveControl groundMoveControl;
+    private SmoothSwimmingMoveControl<ImmortalSnailEntity> swimMoveControl;
 
     public ImmortalSnailEntity(EntityType<? extends ImmortalSnailEntity> type, Level level) {
         super(type, level);
         this.setPersistenceRequired();
+        this.groundMoveControl = this.moveControl;
+        this.swimMoveControl = new SmoothSwimmingMoveControl<>(this, 85, 10, 0.09F, 0.5F, false);
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        AmphibiousPathNavigation navigation = new AmphibiousPathNavigation(this, level);
+        navigation.setCanFloat(true);
+        return navigation;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 1000.0)
-                .add(Attributes.MOVEMENT_SPEED, 0.07)
+                .add(Attributes.MOVEMENT_SPEED, 0.10)
                 .add(Attributes.FOLLOW_RANGE, 128.0);
     }
 
     @Override
     protected void registerGoals() {
-        this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(1, new FollowPlayerGoal());
+        this.goalSelector.addGoal(0, new FollowPlayerGoal());
     }
 
     @Override
     public void tick() {
+        if (this.isInWater()) {
+            this.moveControl = this.swimMoveControl;
+            this.setNoGravity(true);
+        } else {
+            this.moveControl = this.groundMoveControl;
+            this.setNoGravity(false);
+        }
         super.tick();
         if (!paused && !this.level().isClientSide() && this.tickCount % 4 == 0) {
             ServerLevel level = (ServerLevel) this.level();
@@ -137,7 +156,7 @@ public final class ImmortalSnailEntity extends Mob {
             if (--repathDelay <= 0) {
                 repathDelay = 20;
                 PathNavigation navigation = getNavigation();
-                navigation.moveTo(target, 0.65);
+                navigation.moveTo(target, 1.0);
             }
         }
 

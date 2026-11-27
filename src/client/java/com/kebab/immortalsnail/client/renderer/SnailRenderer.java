@@ -30,6 +30,8 @@ public final class SnailRenderer extends MobRenderer<ImmortalSnailEntity, SnailR
     @Override
     protected void setupRotations(SnailRenderState state, PoseStack poseStack, float bodyRot, float scale) {
         super.setupRotations(state, poseStack, bodyRot, scale);
-        poseStack.mulPose(new Matrix4f().rotationY((float) -Math.PI / 2.0F));
+        // The Blockbench model's feelers point along local -X; rotate that axis
+        // onto Minecraft's forward (-Z) model axis before entity yaw is applied.
+        poseStack.mulPose(new Matrix4f().rotationY((float) Math.PI / 2.0F));
     }
 }

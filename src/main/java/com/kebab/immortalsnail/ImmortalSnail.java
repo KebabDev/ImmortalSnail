@@ -21,16 +21,60 @@ public final class ImmortalSnail implements ModInitializer {
         ImmortalSnailCommands.register();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.player;
-            ServerLevel level = (ServerLevel) player.level();
+            ImmortalSnailEntity owned = null;
             for (ServerLevel candidate : server.getAllLevels()) {
                 for (Entity entity : candidate.getAllEntities()) {
-                    if (entity instanceof ImmortalSnailEntity snail
-                            && (SnailConfig.getMode() == SnailConfig.Mode.GLOBAL || player.getUUID().equals(snail.getOwner()))) {
-                        return;
+                    if (entity instanceof ImmortalSnailEntity snail && snail.isAlive()) {
+                        if (SnailConfig.getMode() == SnailConfig.Mode.GLOBAL) return;
+                        if (player.getUUID().equals(snail.getOwner())) {
+                            owned = snail;
+                            break;
+                        }
+                    }
+                }
+                if (owned != null) break;
+            }
+            if (owned != null) {
+                ServerLevel oldLevel = (ServerLevel) owned.level();
+                int oldChunkX = owned.blockPosition().getX() >> 4;
+                int oldChunkZ = owned.blockPosition().getZ() >> 4;
+                ServerLevel playerLevel = (ServerLevel) player.level();
+                if (oldLevel == playerLevel) {
+                    owned.setPos(
+                            owned.getX() + (player.getX() - owned.getX()) * 0.5,
+                            owned.getY() + (player.getY() - owned.getY()) * 0.5,
+                            owned.getZ() + (player.getZ() - owned.getZ()) * 0.5);
+                } else {
+                    owned.teleportTo(playerLevel,
+                            player.getX() - player.getLookAngle().x * 8.0, player.getY(),
+                            player.getZ() - player.getLookAngle().z * 8.0, java.util.Set.of(),
+                            owned.getYRot(), owned.getXRot(), true);
+                }
+                boolean anotherOfflineSnailInChunk = false;
+                for (Entity entity : oldLevel.getAllEntities()) {
+                    if (entity instanceof ImmortalSnailEntity other && other != owned && other.getOwner() != null
+                            && (other.blockPosition().getX() >> 4) == oldChunkX && (other.blockPosition().getZ() >> 4) == oldChunkZ
+                            && server.getPlayerList().getPlayer(other.getOwner()) == null) {
+                        anotherOfflineSnailInChunk = true;
+                        break;
+                    }
+                }
+                if (!anotherOfflineSnailInChunk) oldLevel.setChunkForced(oldChunkX, oldChunkZ, false);
+                return;
+            }
+            spawnForPlayer(player, SnailConfig.getMode() == SnailConfig.Mode.PER_PLAYER);
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            if (SnailConfig.getMode() != SnailConfig.Mode.PER_PLAYER) return;
+            var uuid = handler.player.getUUID();
+            for (ServerLevel level : server.getAllLevels()) {
+                for (Entity entity : level.getAllEntities()) {
+                    if (entity instanceof ImmortalSnailEntity snail && uuid.equals(snail.getOwner())) {
+                        var chunk = snail.chunkPosition();
+                        level.setChunkForced(chunk.x(), chunk.z(), true);
                     }
                 }
             }
-            spawnForPlayer(player, SnailConfig.getMode() == SnailConfig.Mode.PER_PLAYER);
         });
     }
 
