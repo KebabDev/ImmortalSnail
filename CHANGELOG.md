@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.5 Beta
+
+- Fix gravity so the snail falls when it loses contact with a surface instead of hovering in midair.
+- Detect collision shapes such as stairs as crawlable surfaces.
+
 ## 0.0.4 Beta
 
 - Added surface crawling on walls and ceilings, with the snail's underside oriented toward the surface.

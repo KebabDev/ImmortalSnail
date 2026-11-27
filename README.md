@@ -1,4 +1,4 @@
-# Immortal Snail — 0.0.4 Beta
+# Immortal Snail — 0.0.5 Beta
 
 A slow, immortal snail relentlessly follows players. Choose one shared snail or give every player their own. If it touches you, it kills you — even in creative mode. The snail itself cannot be damaged.
 

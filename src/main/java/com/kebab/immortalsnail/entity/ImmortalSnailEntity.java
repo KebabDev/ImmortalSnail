@@ -63,7 +63,6 @@ public final class ImmortalSnailEntity extends Mob {
 
     @Override
     public void tick() {
-        this.setNoGravity(true);
         super.tick();
         if (this.level().isClientSide()) return;
 
@@ -78,8 +77,8 @@ public final class ImmortalSnailEntity extends Mob {
             } else {
                 crawlTowardTarget(level);
             }
-        } else if (!isSupported(level, getSurfaceNormal())) {
-            this.setNoGravity(false);
+        } else {
+            this.setNoGravity(isSupported(level, getSurfaceNormal()));
         }
 
         if (!paused && this.tickCount % 4 == 0) {
@@ -132,7 +131,8 @@ public final class ImmortalSnailEntity extends Mob {
         if (centerPosition().distanceToSqr(start) < movement.lengthSqr() * 0.25) {
             BlockHitResult hit = level.clip(new ClipContext(start, start.add(tangent.scale(0.75)),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
-            if (hit.getType() == BlockHitResult.Type.BLOCK && level.getBlockState(hit.getBlockPos()).isSolid()) {
+            if (hit.getType() == BlockHitResult.Type.BLOCK
+                    && !level.getBlockState(hit.getBlockPos()).getCollisionShape(level, hit.getBlockPos()).isEmpty()) {
                 setSurfaceNormal(hit.getDirection());
                 snapToSurface(level, hit.getDirection(), hit.getBlockPos());
             }
@@ -159,7 +159,8 @@ public final class ImmortalSnailEntity extends Mob {
 
     private boolean isSupported(ServerLevel level, Direction normal) {
         Vec3 supportPoint = centerPosition().subtract(normalVec(normal).scale(0.55));
-        return level.getBlockState(BlockPos.containing(supportPoint)).isSolid();
+        BlockPos supportPos = BlockPos.containing(supportPoint);
+        return !level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty();
     }
 
     private Direction findNearbySurface(ServerLevel level, Direction current) {
@@ -170,7 +171,8 @@ public final class ImmortalSnailEntity extends Mob {
         for (Direction candidate : Direction.values()) {
             if (candidate == current) continue;
             Vec3 supportPoint = center.subtract(normalVec(candidate).scale(0.55));
-            if (!level.getBlockState(BlockPos.containing(supportPoint)).isSolid()) continue;
+            BlockPos supportPos = BlockPos.containing(supportPoint);
+            if (level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty()) continue;
             double score = normalVec(candidate).dot(normalVec(current)) * 2.0 + normalVec(candidate).dot(targetDirection);
             if (score > bestScore) {
                 best = candidate;
