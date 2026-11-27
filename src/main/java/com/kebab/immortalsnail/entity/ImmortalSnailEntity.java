@@ -68,7 +68,8 @@ public final class ImmortalSnailEntity extends Mob {
 
         ServerLevel level = (ServerLevel) this.level();
         updateTarget();
-        this.setDeltaMovement(Vec3.ZERO);
+        Vec3 velocity = this.getDeltaMovement();
+        this.setDeltaMovement(0.0, this.isNoGravity() ? 0.0 : velocity.y, 0.0);
 
         if (!paused && target != null && target.isAlive()) {
             if (this.isInWater()) {
@@ -145,7 +146,9 @@ public final class ImmortalSnailEntity extends Mob {
                 snapToSurface(level, nearby);
             }
         }
-        this.setNoGravity(isSupported(level, getSurfaceNormal()));
+        boolean supported = isSupported(level, getSurfaceNormal());
+        this.setNoGravity(supported);
+        if (supported) this.setDeltaMovement(Vec3.ZERO);
         this.setYRot((float) Math.toDegrees(Math.atan2(-tangent.x, tangent.z)));
         this.setYBodyRot(this.getYRot());
     }
