@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.4 Beta
+
+- Added surface crawling on walls and ceilings, with the snail's underside oriented toward the surface.
+- Save the snail's surface orientation alongside its world entity data; its world position is preserved when updating the mod.
+
 ## 0.0.3 Beta
 
 - Fixed player pursuit and made the snail move faster.

@@ -1,50 +1,52 @@
 package com.kebab.immortalsnail.entity;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.control.MoveControl;
-import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
-import net.minecraft.world.entity.ai.navigation.AmphibiousPathNavigation;
-import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.ClipContext;
 
-import java.util.EnumSet;
 import java.util.UUID;
 
 public final class ImmortalSnailEntity extends Mob {
+    private static final EntityDataAccessor<Direction> SURFACE_NORMAL = SynchedEntityData.defineId(
+            ImmortalSnailEntity.class, EntityDataSerializers.DIRECTION);
     private static final ResourceKey<DamageType> SNAIL_DAMAGE = ResourceKey.create(
             Registries.DAMAGE_TYPE, Identifier.fromNamespaceAndPath("immortalsnail", "snail"));
+
     private Player target;
     private boolean paused;
     private UUID owner;
-    private MoveControl groundMoveControl;
-    private SmoothSwimmingMoveControl<ImmortalSnailEntity> swimMoveControl;
 
     public ImmortalSnailEntity(EntityType<? extends ImmortalSnailEntity> type, Level level) {
         super(type, level);
         this.setPersistenceRequired();
-        this.groundMoveControl = this.moveControl;
-        this.swimMoveControl = new SmoothSwimmingMoveControl<>(this, 85, 10, 0.09F, 0.5F, false);
+        this.setNoGravity(true);
     }
 
     @Override
-    protected PathNavigation createNavigation(Level level) {
-        AmphibiousPathNavigation navigation = new AmphibiousPathNavigation(this, level);
-        navigation.setCanFloat(true);
-        return navigation;
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(SURFACE_NORMAL, Direction.UP);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -56,29 +58,155 @@ public final class ImmortalSnailEntity extends Mob {
 
     @Override
     protected void registerGoals() {
-        this.goalSelector.addGoal(0, new FollowPlayerGoal());
+        // Surface movement is handled directly so the snail can crawl in any direction.
     }
 
     @Override
     public void tick() {
-        if (this.isInWater()) {
-            this.moveControl = this.swimMoveControl;
-            this.setNoGravity(true);
-        } else {
-            this.moveControl = this.groundMoveControl;
+        this.setNoGravity(true);
+        super.tick();
+        if (this.level().isClientSide()) return;
+
+        ServerLevel level = (ServerLevel) this.level();
+        updateTarget();
+        this.setDeltaMovement(Vec3.ZERO);
+
+        if (!paused && target != null && target.isAlive()) {
+            if (this.isInWater()) {
+                Vec3 toTarget = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0).subtract(centerPosition());
+                moveToward(toTarget.normalize(), 0.045);
+            } else {
+                crawlTowardTarget(level);
+            }
+        } else if (!isSupported(level, getSurfaceNormal())) {
             this.setNoGravity(false);
         }
-        super.tick();
-        if (!paused && !this.level().isClientSide() && this.tickCount % 4 == 0) {
-            ServerLevel level = (ServerLevel) this.level();
+
+        if (!paused && this.tickCount % 4 == 0) {
             AABB touchBox = this.getBoundingBox().inflate(0.12);
-            for (Player player : this.level().getEntitiesOfClass(Player.class, touchBox)) {
+            for (Player player : level.getEntitiesOfClass(Player.class, touchBox)) {
                 if (player.isAlive() && this.distanceToSqr(player) < 1.0) {
                     var damageType = level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(SNAIL_DAMAGE);
                     player.hurtServer(level, new DamageSource(damageType, this), 1_000_000.0F);
                 }
             }
         }
+    }
+
+    private void updateTarget() {
+        if (owner == null) {
+            target = this.level().getNearestPlayer(this, 128.0);
+        } else {
+            target = this.level().getPlayerByUUID(owner);
+            if (target != null && distanceToSqr(target) > 128.0 * 128.0) target = null;
+        }
+    }
+
+    private void crawlTowardTarget(ServerLevel level) {
+        Direction normal = getSurfaceNormal();
+        if (!isSupported(level, normal)) {
+            Direction nearby = findNearbySurface(level, normal);
+            if (nearby != null) {
+                setSurfaceNormal(nearby);
+                snapToSurface(level, nearby);
+                normal = nearby;
+            } else {
+                this.setNoGravity(false);
+                Vec3 horizontal = target.position().subtract(centerPosition()).multiply(1.0, 0.0, 1.0);
+                if (horizontal.lengthSqr() > 1.0e-5) moveToward(horizontal.normalize(), 0.035);
+                return;
+            }
+        }
+
+        Vec3 toTarget = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0).subtract(centerPosition());
+        Vec3 normalVector = normalVec(normal);
+        Vec3 tangent = toTarget.subtract(normalVector.scale(toTarget.dot(normalVector)));
+        if (tangent.lengthSqr() < 1.0e-5) {
+            tangent = normal.getAxis().isVertical() ? new Vec3(1.0, 0.0, 0.0) : new Vec3(0.0, 1.0, 0.0);
+        }
+        tangent = tangent.normalize();
+        Vec3 movement = tangent.scale(0.055);
+        Vec3 start = centerPosition();
+        this.move(MoverType.SELF, movement);
+
+        if (centerPosition().distanceToSqr(start) < movement.lengthSqr() * 0.25) {
+            BlockHitResult hit = level.clip(new ClipContext(start, start.add(tangent.scale(0.75)),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            if (hit.getType() == BlockHitResult.Type.BLOCK && level.getBlockState(hit.getBlockPos()).isSolid()) {
+                setSurfaceNormal(hit.getDirection());
+                snapToSurface(level, hit.getDirection(), hit.getBlockPos());
+            }
+        }
+
+        if (!isSupported(level, getSurfaceNormal())) {
+            Direction nearby = findNearbySurface(level, getSurfaceNormal());
+            if (nearby != null) {
+                setSurfaceNormal(nearby);
+                snapToSurface(level, nearby);
+            }
+        }
+        this.setNoGravity(isSupported(level, getSurfaceNormal()));
+        this.setYRot((float) Math.toDegrees(Math.atan2(-tangent.x, tangent.z)));
+        this.setYBodyRot(this.getYRot());
+    }
+
+    private void moveToward(Vec3 direction, double speed) {
+        if (direction.lengthSqr() < 1.0e-6) return;
+        this.move(MoverType.SELF, direction.normalize().scale(speed));
+        this.setYRot((float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
+        this.setYBodyRot(this.getYRot());
+    }
+
+    private boolean isSupported(ServerLevel level, Direction normal) {
+        Vec3 supportPoint = centerPosition().subtract(normalVec(normal).scale(0.55));
+        return level.getBlockState(BlockPos.containing(supportPoint)).isSolid();
+    }
+
+    private Direction findNearbySurface(ServerLevel level, Direction current) {
+        Vec3 center = centerPosition();
+        Vec3 targetDirection = target == null ? Vec3.ZERO : target.position().subtract(center).normalize();
+        Direction best = null;
+        double bestScore = -Double.MAX_VALUE;
+        for (Direction candidate : Direction.values()) {
+            if (candidate == current) continue;
+            Vec3 supportPoint = center.subtract(normalVec(candidate).scale(0.55));
+            if (!level.getBlockState(BlockPos.containing(supportPoint)).isSolid()) continue;
+            double score = normalVec(candidate).dot(normalVec(current)) * 2.0 + normalVec(candidate).dot(targetDirection);
+            if (score > bestScore) {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private void snapToSurface(ServerLevel level, Direction normal) {
+        Vec3 center = centerPosition();
+        BlockPos support = BlockPos.containing(center.subtract(normalVec(normal).scale(0.55)));
+        snapToSurface(level, normal, support);
+    }
+
+    private void snapToSurface(ServerLevel level, Direction normal, BlockPos support) {
+        double halfSize = (normal.getAxis().isVertical() ? this.getBbHeight() : this.getBbWidth()) * 0.5;
+        Vec3 center = Vec3.atCenterOf(support).add(normalVec(normal).scale(0.5 + halfSize + 0.025));
+        this.setPos(center.x, center.y - this.getBbHeight() * 0.5, center.z);
+        this.setDeltaMovement(Vec3.ZERO);
+    }
+
+    private Vec3 centerPosition() {
+        return this.position().add(0.0, this.getBbHeight() * 0.5, 0.0);
+    }
+
+    private static Vec3 normalVec(Direction direction) {
+        return new Vec3(direction.getStepX(), direction.getStepY(), direction.getStepZ());
+    }
+
+    public Direction getSurfaceNormal() {
+        return this.entityData.get(SURFACE_NORMAL);
+    }
+
+    private void setSurfaceNormal(Direction normal) {
+        this.entityData.set(SURFACE_NORMAL, normal);
     }
 
     @Override
@@ -97,10 +225,7 @@ public final class ImmortalSnailEntity extends Mob {
 
     public void setPaused(boolean paused) {
         this.paused = paused;
-        if (paused) {
-            this.target = null;
-            this.getNavigation().stop();
-        }
+        if (paused) this.target = null;
     }
 
     public UUID getOwner() {
@@ -116,6 +241,7 @@ public final class ImmortalSnailEntity extends Mob {
         super.addAdditionalSaveData(output);
         if (owner != null) output.putString("Owner", owner.toString());
         output.putBoolean("Paused", paused);
+        output.putString("SurfaceNormal", getSurfaceNormal().name());
     }
 
     @Override
@@ -125,45 +251,8 @@ public final class ImmortalSnailEntity extends Mob {
             try { owner = UUID.fromString(value); } catch (IllegalArgumentException ignored) { owner = null; }
         });
         paused = input.getBooleanOr("Paused", false);
-    }
-
-    private final class FollowPlayerGoal extends Goal {
-        private int repathDelay;
-
-        private FollowPlayerGoal() {
-            this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
-        }
-
-        @Override
-        public boolean canUse() {
-            if (paused) return false;
-            target = owner == null
-                    ? level().getNearestPlayer(ImmortalSnailEntity.this, 128.0)
-                    : level().getPlayerByUUID(owner);
-            if (target != null && ImmortalSnailEntity.this.distanceToSqr(target) > 128.0 * 128.0) target = null;
-            return target != null;
-        }
-
-        @Override
-        public boolean canContinueToUse() {
-            return !paused && target != null && target.isAlive() && target.level() == level() && distanceToSqr(target) > 0.7;
-        }
-
-        @Override
-        public void tick() {
-            if (paused || target == null) return;
-            getLookControl().setLookAt(target, 20.0F, 20.0F);
-            if (--repathDelay <= 0) {
-                repathDelay = 20;
-                PathNavigation navigation = getNavigation();
-                navigation.moveTo(target, 1.0);
-            }
-        }
-
-        @Override
-        public void stop() {
-            target = null;
-            getNavigation().stop();
-        }
+        input.getString("SurfaceNormal").ifPresent(value -> {
+            try { setSurfaceNormal(Direction.valueOf(value)); } catch (IllegalArgumentException ignored) { setSurfaceNormal(Direction.UP); }
+        });
     }
 }
