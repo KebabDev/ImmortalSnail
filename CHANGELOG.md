@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.6 Beta
+
+- Fixed several bugs.
+- Updated the snail model and texture to the new Blockbench design.
+
 ## 0.0.5 Beta
 
 - Fix gravity so the snail falls when it loses contact with a surface instead of hovering in midair.
