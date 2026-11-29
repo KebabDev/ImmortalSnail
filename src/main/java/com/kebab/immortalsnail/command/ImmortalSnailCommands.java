@@ -41,6 +41,7 @@ public final class ImmortalSnailCommands {
                 .then(Commands.literal("continue").executes(ctx -> pause(ctx.getSource(), false)))
                 .then(Commands.literal("kill").executes(ctx -> remove(ctx.getSource())))
                 .then(Commands.literal("add").executes(ctx -> add(ctx.getSource())))
+                .then(Commands.literal("reload").executes(ctx -> reload(ctx.getSource())))
                 .then(Commands.literal("mode")
                         .then(Commands.literal("global").executes(ctx -> setMode(ctx.getSource(), SnailConfig.Mode.GLOBAL)))
                         .then(Commands.literal("per_player").executes(ctx -> setMode(ctx.getSource(), SnailConfig.Mode.PER_PLAYER))))
@@ -49,6 +50,24 @@ public final class ImmortalSnailCommands {
 
     private static int setMode(CommandSourceStack source, SnailConfig.Mode mode) {
         SnailConfig.setMode(mode);
+        respawnSnailsForMode(source, mode);
+        String value = mode == SnailConfig.Mode.PER_PLAYER ? "per-player" : "global";
+        source.sendSuccess(() -> Component.literal("Immortal Snail mode set to " + value + ". The setting was saved to config."), true);
+        return 1;
+    }
+
+    private static int reload(CommandSourceStack source) {
+        SnailConfig.Mode previousMode = SnailConfig.getMode();
+        SnailConfig.load();
+        SnailConfig.Mode reloadedMode = SnailConfig.getMode();
+        if (reloadedMode != previousMode) {
+            respawnSnailsForMode(source, reloadedMode);
+        }
+        source.sendSuccess(() -> Component.literal("Immortal Snail config reloaded from config/immortalsnail.properties."), true);
+        return 1;
+    }
+
+    private static void respawnSnailsForMode(CommandSourceStack source, SnailConfig.Mode mode) {
         findSnails(source).forEach(Entity::discard);
         List<ServerPlayer> players = source.getServer().getPlayerList().getPlayers();
         if (mode == SnailConfig.Mode.PER_PLAYER) {
@@ -57,9 +76,6 @@ public final class ImmortalSnailCommands {
             ServerPlayer player = source.getEntity() instanceof ServerPlayer commandPlayer ? commandPlayer : players.getFirst();
             ImmortalSnail.spawnForPlayer(player, false);
         }
-        String value = mode == SnailConfig.Mode.PER_PLAYER ? "per-player" : "global";
-        source.sendSuccess(() -> Component.literal("Immortal Snail mode set to " + value + ". The setting was saved to config."), true);
-        return 1;
     }
 
     private static List<ImmortalSnailEntity> findSnails(CommandSourceStack source) {

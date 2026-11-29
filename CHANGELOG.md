@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.7 Beta
+
+- Improved wall and surface transitions to reduce clipping, hovering, and corner glitches.
+- Added config options for movement speed, global or per-player mode, and whether the snail breaks armor.
+- Added `/is reload` to reload config changes without restarting the server.
+
 ## 0.0.6 Beta
 
 - Fixed several bugs.
